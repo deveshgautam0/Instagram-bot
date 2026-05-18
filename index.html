@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kawaii — Content Breakdown Framework</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="container">
+  <header class="site-header">
+    <h1>KAWAII</h1>
+    <p>Content Breakdown Framework</p>
+  </header>
+
+  <section id="input-section">
+    <div class="tabs">
+      <button type="button" class="tab active" data-tab="url">URL Mode</button>
+      <button type="button" class="tab" data-tab="manual">Manual Mode</button>
+    </div>
+
+    <div id="url-panel" class="tab-panel active">
+      <input type="url" id="url-input" class="input-field" placeholder="Paste Instagram Reel URL">
+      <button type="button" id="url-analyse-btn" class="btn-primary">Analyse</button>
+    </div>
+
+    <div id="manual-panel" class="tab-panel">
+      <textarea id="manual-input" class="textarea-field" placeholder="Paste the transcript or spoken words from the video"></textarea>
+      <button type="button" id="manual-analyse-btn" class="btn-primary">Analyse Transcript</button>
+    </div>
+
+    <div id="status-line" class="status-line hidden">
+      <span class="pulse-dot"></span>
+      <span id="status-text"></span>
+    </div>
+
+    <div id="error-box" class="error-box hidden">
+      <p id="error-message"></p>
+      <p id="error-hint" class="hidden">Switch to Manual Mode and paste the transcript directly.</p>
+    </div>
+  </section>
+
+  <hr class="section-divider hidden" id="transcript-divider">
+
+  <section id="transcript-section" class="transcript-section hidden">
+    <button type="button" id="transcript-toggle" class="btn-secondary transcript-toggle">Show Transcript</button>
+    <pre id="transcript-body" class="transcript-body hidden"></pre>
+  </section>
+
+  <hr class="section-divider hidden" id="output-divider">
+
+  <section id="output-section" class="output-section hidden">
+    <div id="output-container"></div>
+  </section>
+  </div>
+
+  <script>
+    const OUTPUT_HEADERS = [
+      'OUTPUT 1 — PSYCHOLOGICAL BREAKDOWN',
+      'OUTPUT 2 — KAWAII REWRITTEN SCRIPT',
+      'OUTPUT 3 — CONTENT CARD'
+    ];
+
+    const BREAKDOWN_SUBSECTIONS = [
+      'HOOK ANALYSIS',
+      'MICRO HOOK',
+      'FRAMEWORK',
+      'CIALDINI PRINCIPLES',
+      'CONTENT PILLAR',
+      'RETENTION MECHANICS',
+      'CTA ANALYSIS'
+    ];
+
+    const SCRIPT_LABELS = [
+      '[HOOK — 0 to 3 seconds]',
+      '[MICRO HOOK — 3 to 7 seconds]',
+      '[BODY — 7 to 45 seconds]',
+      '[BRAND REVEAL — 45 to 55 seconds]',
+      '[CTA — 55 to 60 seconds]'
+    ];
+
+    const URL_STATUS_STEPS = [
+      'Downloading audio from Instagram...',
+      'Transcribing with Whisper...',
+      'Sending to Gemini...',
+      'Building your breakdown...'
+    ];
+
+    const MANUAL_STATUS_STEPS = [
+      'Sending to Gemini...',
+      'Building your breakdown...'
+    ];
+
+    let statusInterval = null;
+    let transcriptExpanded = false;
+
+    const tabs = document.querySelectorAll('.tab');
+    const urlPanel = document.getElementById('url-panel');
+    const manualPanel = document.getElementById('manual-panel');
+    const statusLine = document.getElementById('status-line');
+    const statusText = document.getElementById('status-text');
+    const errorBox = document.getElementById('error-box');
+    const errorMessage = document.getElementById('error-message');
+    const errorHint = document.getElementById('error-hint');
+    const transcriptSection = document.getElementById('transcript-section');
+    const transcriptDivider = document.getElementById('transcript-divider');
+    const transcriptBody = document.getElementById('transcript-body');
+    const transcriptToggle = document.getElementById('transcript-toggle');
+    const outputSection = document.getElementById('output-section');
+    const outputDivider = document.getElementById('output-divider');
+    const outputContainer = document.getElementById('output-container');
+
+    tabs.forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        const mode = tab.dataset.tab;
+        tabs.forEach(function (t) { t.classList.remove('active'); });
+        tab.classList.add('active');
+        urlPanel.classList.toggle('active', mode === 'url');
+        manualPanel.classList.toggle('active', mode === 'manual');
+        hideError();
+      });
+    });
+
+    document.getElementById('url-analyse-btn').addEventListener('click', function () {
+      const url = document.getElementById('url-input').value.trim();
+      if (!url) return;
+      runAnalysis('/analyse', { url: url }, URL_STATUS_STEPS);
+    });
+
+    document.getElementById('manual-analyse-btn').addEventListener('click', function () {
+      const transcript = document.getElementById('manual-input').value.trim();
+      if (!transcript) return;
+      runAnalysis('/manual', { transcript: transcript }, MANUAL_STATUS_STEPS);
+    });
+
+    transcriptToggle.addEventListener('click', function () {
+      transcriptExpanded = !transcriptExpanded;
+      transcriptBody.classList.toggle('hidden', !transcriptExpanded);
+      transcriptToggle.textContent = transcriptExpanded ? 'Hide Transcript' : 'Show Transcript';
+    });
+
+    function hideError() {
+      errorBox.classList.add('hidden');
+      errorHint.classList.add('hidden');
+    }
+
+    function showError(msg) {
+      errorMessage.textContent = msg;
+      const lower = msg.toLowerCase();
+      if (lower.indexOf('instagram') !== -1 || lower.indexOf('download') !== -1 || lower.indexOf('manual') !== -1) {
+        errorHint.classList.remove('hidden');
+      } else {
+        errorHint.classList.add('hidden');
+      }
+      errorBox.classList.remove('hidden');
+    }
+
+    function startStatus(steps) {
+      let i = 0;
+      statusText.textContent = steps[0];
+      statusLine.classList.remove('hidden');
+      statusInterval = setInterval(function () {
+        i = Math.min(i + 1, steps.length - 1);
+        statusText.textContent = steps[i];
+      }, 4000);
+    }
+
+    function stopStatus() {
+      clearInterval(statusInterval);
+      statusInterval = null;
+      statusLine.classList.add('hidden');
+    }
+
+    async function runAnalysis(endpoint, body, statusSteps) {
+      hideError();
+      outputSection.classList.add('hidden');
+      outputDivider.classList.add('hidden');
+      transcriptSection.classList.add('hidden');
+      transcriptDivider.classList.add('hidden');
+      outputContainer.innerHTML = '';
+
+      startStatus(statusSteps);
+
+      try {
+        const res = await fetch('http://localhost:5002' + endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+
+        const data = await res.json();
+
+        if (data.error) {
+          showError(data.error);
+          return;
+        }
+
+        renderResults(data.transcript, data.analysis);
+      } catch (err) {
+        showError('Could not reach the server. In Terminal, run: python3 server.py');
+      } finally {
+        stopStatus();
+      }
+    }
+
+    function splitByHeaders(text, headers) {
+      const parts = {};
+      for (let i = 0; i < headers.length; i++) {
+        const header = headers[i];
+        const start = text.indexOf(header);
+        if (start === -1) {
+          parts[header] = '';
+          continue;
+        }
+        const contentStart = start + header.length;
+        let contentEnd = text.length;
+        for (let j = 0; j < headers.length; j++) {
+          if (j === i) continue;
+          const next = text.indexOf(headers[j], contentStart);
+          if (next !== -1 && next < contentEnd) {
+            contentEnd = next;
+          }
+        }
+        parts[header] = text.slice(contentStart, contentEnd).trim();
+      }
+      return parts;
+    }
+
+    function splitSubsections(text, labels) {
+      const cards = [];
+      for (let i = 0; i < labels.length; i++) {
+        const label = labels[i];
+        const start = text.indexOf(label);
+        if (start === -1) continue;
+        const contentStart = start + label.length;
+        let contentEnd = text.length;
+        for (let j = 0; j < labels.length; j++) {
+          if (j === i) continue;
+          const next = text.indexOf(labels[j], contentStart);
+          if (next !== -1 && next < contentEnd) {
+            contentEnd = next;
+          }
+        }
+        const content = text.slice(contentStart, contentEnd).trim();
+        if (content) {
+          cards.push({ label: label, content: content });
+        }
+      }
+      return cards;
+    }
+
+    function renderResults(transcript, analysis) {
+      transcriptBody.textContent = transcript;
+      transcriptExpanded = false;
+      transcriptBody.classList.add('hidden');
+      transcriptToggle.textContent = 'Show Transcript';
+      transcriptSection.classList.remove('hidden');
+      transcriptDivider.classList.remove('hidden');
+
+      const sections = splitByHeaders(analysis, OUTPUT_HEADERS);
+
+      outputContainer.innerHTML = '';
+
+      renderBreakdown(sections[OUTPUT_HEADERS[0]]);
+      renderScript(sections[OUTPUT_HEADERS[1]]);
+      renderContentCard(sections[OUTPUT_HEADERS[2]]);
+
+      outputSection.classList.remove('hidden');
+      outputDivider.classList.remove('hidden');
+    }
+
+    function renderBreakdown(text) {
+      if (!text) return;
+
+      const block = document.createElement('div');
+      block.className = 'output-block';
+      block.innerHTML = '<h2 class="output-block-title">Psychological Breakdown</h2>';
+
+      const cards = splitSubsections(text, BREAKDOWN_SUBSECTIONS);
+      if (cards.length === 0) {
+        const fallback = document.createElement('div');
+        fallback.className = 'subsection-card';
+        fallback.innerHTML = '<div class="subsection-content">' + escapeHtml(text) + '</div>';
+        block.appendChild(fallback);
+      } else {
+        cards.forEach(function (card) {
+          const el = document.createElement('div');
+          el.className = 'subsection-card';
+          el.innerHTML =
+            '<div class="subsection-label">' + escapeHtml(card.label) + '</div>' +
+            '<div class="subsection-content">' + escapeHtml(card.content) + '</div>';
+          block.appendChild(el);
+        });
+      }
+
+      outputContainer.appendChild(block);
+    }
+
+    function extractCleanScript(text) {
+      let clean = text;
+      SCRIPT_LABELS.forEach(function (label) {
+        clean = clean.split(label).join('');
+      });
+      return clean.replace(/\n{3,}/g, '\n\n').trim();
+    }
+
+    function renderScript(text) {
+      if (!text) return;
+
+      const block = document.createElement('div');
+      block.className = 'output-block';
+
+      const header = document.createElement('div');
+      header.className = 'script-block-header';
+      header.innerHTML = '<h2 class="output-block-title">Kawaii Rewritten Script</h2>';
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'btn-secondary';
+      copyBtn.textContent = 'Copy Script';
+      copyBtn.addEventListener('click', function () {
+        copyToClipboard(extractCleanScript(text), copyBtn, 'Copy Script');
+      });
+      header.appendChild(copyBtn);
+      block.appendChild(header);
+
+      let remaining = text;
+      SCRIPT_LABELS.forEach(function (label) {
+        const idx = remaining.indexOf(label);
+        if (idx === -1) return;
+
+        if (idx > 0) {
+          const before = remaining.slice(0, idx).trim();
+          if (before) {
+            appendScriptSection(block, '', before);
+          }
+        }
+
+        remaining = remaining.slice(idx + label.length);
+        let sectionText = remaining;
+        let end = remaining.length;
+
+        SCRIPT_LABELS.forEach(function (nextLabel) {
+          if (nextLabel === label) return;
+          const nextIdx = remaining.indexOf(nextLabel);
+          if (nextIdx !== -1 && nextIdx < end) {
+            end = nextIdx;
+          }
+        });
+
+        sectionText = remaining.slice(0, end).trim();
+        remaining = remaining.slice(end);
+        appendScriptSection(block, label, sectionText);
+      });
+
+      if (remaining.trim()) {
+        appendScriptSection(block, '', remaining.trim());
+      }
+
+      if (!block.querySelector('.script-section')) {
+        appendScriptSection(block, '', text);
+      }
+
+      outputContainer.appendChild(block);
+    }
+
+    function appendScriptSection(parent, label, content) {
+      const section = document.createElement('div');
+      section.className = 'script-section';
+      if (label) {
+        const labelEl = document.createElement('div');
+        labelEl.className = 'script-label';
+        labelEl.textContent = label;
+        section.appendChild(labelEl);
+      }
+      const textEl = document.createElement('div');
+      textEl.className = 'script-text';
+      textEl.textContent = content;
+      section.appendChild(textEl);
+      parent.appendChild(section);
+    }
+
+    function renderContentCard(text) {
+      if (!text) return;
+
+      const block = document.createElement('div');
+      block.className = 'output-block';
+      block.innerHTML = '<h2 class="output-block-title">Content Card</h2>';
+
+      const lines = text.split('\n');
+      let captionText = '';
+      let hashtagText = '';
+      let inCaption = false;
+      let inHashtags = false;
+      const fields = [];
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+
+        if (line === 'Caption:') {
+          inCaption = true;
+          inHashtags = false;
+          continue;
+        }
+        if (line === 'Hashtags:') {
+          inCaption = false;
+          inHashtags = true;
+          continue;
+        }
+        if (line.indexOf('Pinned First Comment:') === 0) {
+          inCaption = false;
+          inHashtags = false;
+          fields.push({ label: 'Pinned First Comment', value: line.replace('Pinned First Comment:', '').trim() });
+          continue;
+        }
+
+        if (inCaption) {
+          captionText += (captionText ? '\n' : '') + line;
+          continue;
+        }
+        if (inHashtags) {
+          hashtagText += (hashtagText ? '\n' : '') + line;
+          continue;
+        }
+
+        const colon = line.indexOf(':');
+        if (colon !== -1) {
+          fields.push({
+            label: line.slice(0, colon).trim(),
+            value: line.slice(colon + 1).trim()
+          });
+        }
+      }
+
+      fields.forEach(function (field) {
+        const row = document.createElement('div');
+        row.className = 'content-card-field';
+        row.innerHTML =
+          '<div class="content-card-label">' + escapeHtml(field.label) + '</div>' +
+          '<div class="content-card-value">' + escapeHtml(field.value) + '</div>';
+        block.appendChild(row);
+      });
+
+      if (captionText) {
+        const row = document.createElement('div');
+        row.className = 'content-card-field';
+        const inner = document.createElement('div');
+        inner.className = 'content-card-row';
+        inner.innerHTML =
+          '<div style="flex:1">' +
+          '<div class="content-card-label">Caption</div>' +
+          '<div class="content-card-value" id="caption-value">' + escapeHtml(captionText) + '</div>' +
+          '</div>';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-secondary';
+        btn.textContent = 'Copy Caption';
+        btn.addEventListener('click', function () {
+          copyToClipboard(captionText, btn, 'Copy Caption');
+        });
+        inner.appendChild(btn);
+        row.appendChild(inner);
+        block.appendChild(row);
+      }
+
+      if (hashtagText) {
+        const row = document.createElement('div');
+        row.className = 'content-card-field';
+        const inner = document.createElement('div');
+        inner.className = 'content-card-row';
+        inner.innerHTML =
+          '<div style="flex:1">' +
+          '<div class="content-card-label">Hashtags</div>' +
+          '<div class="content-card-value">' + escapeHtml(hashtagText) + '</div>' +
+          '</div>';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-secondary';
+        btn.textContent = 'Copy Hashtags';
+        btn.addEventListener('click', function () {
+          copyToClipboard(hashtagText.replace(/\n/g, ' '), btn, 'Copy Hashtags');
+        });
+        inner.appendChild(btn);
+        row.appendChild(inner);
+        block.appendChild(row);
+      }
+
+      outputContainer.appendChild(block);
+    }
+
+    function copyToClipboard(text, btn, defaultLabel) {
+      navigator.clipboard.writeText(text).then(function () {
+        btn.textContent = 'COPIED';
+        setTimeout(function () {
+          btn.textContent = defaultLabel;
+        }, 2000);
+      });
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+  </script>
+</body>
+</html>
